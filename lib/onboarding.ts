@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getContact, getOpportunity, updateContactCustomFields, updateOpportunityCustomFields } from "@/lib/ghl/client";
 import { CONTACT_FIELDS, OPPORTUNITY_FIELDS } from "@/lib/ghl/constants";
 import { customFieldValue, customFieldMultiValue } from "@/lib/ghl/fields";
+import { writeAssigneeFieldsIfChanged } from "@/lib/ghl/assignee-sync";
 import { servicesToEnabledFieldWrites, servicesToEnabledMirrorColumns } from "@/lib/service-intake-mapping";
 import { getDefaultOwner } from "@/lib/default-owner";
 
@@ -90,10 +91,16 @@ export async function provisionPortalForOpportunity(opportunityId: string) {
   // itself stays null - see lib/default-owner.ts for why.
   const defaultOwner = await getDefaultOwner(admin);
   if (defaultOwner) {
-    await updateOpportunityCustomFields(opportunity.id, [
-      { id: OPPORTUNITY_FIELDS.assignedTeamMember, field_value: defaultOwner.full_name },
-      { id: OPPORTUNITY_FIELDS.assignedTeamMemberEmail, field_value: defaultOwner.email },
-    ]);
+    // opportunity.customFields was read at the top of this function; the only
+    // write since then (service toggles) doesn't touch assignee fields.
+    await writeAssigneeFieldsIfChanged(
+      opportunity.id,
+      [
+        { id: OPPORTUNITY_FIELDS.assignedTeamMember, field_value: defaultOwner.full_name },
+        { id: OPPORTUNITY_FIELDS.assignedTeamMemberEmail, field_value: defaultOwner.email },
+      ],
+      opportunity.customFields
+    );
   }
 
   return { profileId, company };

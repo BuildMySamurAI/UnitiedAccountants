@@ -5,13 +5,13 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@supabase/supabase-js";
 import {
-  updateOpportunityCustomFields,
   deleteOpportunity,
   deleteContact as deleteGhlContact,
   addContactTags,
   removeContactTags,
 } from "@/lib/ghl/client";
 import { OPPORTUNITY_FIELDS } from "@/lib/ghl/constants";
+import { writeAssigneeFieldsIfChanged } from "@/lib/ghl/assignee-sync";
 import { ASSIGNABLE_SERVICES, type AssignableServiceKey } from "@/lib/service-assignment";
 import { revealCompanySsn, type RevealResult } from "@/lib/ssn-reveal";
 import { getSelectableTags, isHiddenTag, resolveAllowedTags } from "@/lib/tags";
@@ -103,7 +103,7 @@ export async function assignTeamMember(companyId: string, teamMemberId: string |
   }
 
   try {
-    await updateOpportunityCustomFields(company.ghl_opportunity_id, ghlUpdates);
+    await writeAssigneeFieldsIfChanged(company.ghl_opportunity_id, ghlUpdates);
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Failed to update GHL" };
   }
@@ -162,7 +162,7 @@ export async function assignServiceTeamMember(
   }
 
   try {
-    await updateOpportunityCustomFields(company.ghl_opportunity_id, [
+    await writeAssigneeFieldsIfChanged(company.ghl_opportunity_id, [
       { id: OPPORTUNITY_FIELDS[service.nameField], field_value: assignedName },
       { id: OPPORTUNITY_FIELDS[service.emailField], field_value: assignedEmail },
     ]);
@@ -371,7 +371,7 @@ export async function deleteTeamMember(teamMemberId: string): Promise<ActionResu
     }
     if (ghlUpdates.length === 0) continue;
     try {
-      await updateOpportunityCustomFields(c.ghl_opportunity_id, ghlUpdates);
+      await writeAssigneeFieldsIfChanged(c.ghl_opportunity_id, ghlUpdates);
     } catch (err) {
       return { ok: false, error: `Failed to unassign a company: ${err instanceof Error ? err.message : "unknown error"}` };
     }

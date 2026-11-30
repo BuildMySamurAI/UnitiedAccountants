@@ -2,6 +2,7 @@ import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { ConsoleTopBar, Avatar, MultiEntityBadge, Pill, EmptyState } from "@/components/console/ui";
 import { AddClientForm } from "./add-client-form";
+import { SendIntakeForm } from "./send-intake-form";
 import { getAllContacts } from "@/lib/ghl/client";
 import { getSelectableTags, isHiddenTag } from "@/lib/tags";
 
@@ -162,8 +163,9 @@ export default async function ContactsPage({
           manager name/SSN.
         </p>
 
-        <div style={{ marginBottom: 16 }}>
+        <div className="flex flex-wrap items-start gap-2 [&>.ccard]:w-full" style={{ marginBottom: 16 }}>
           <AddClientForm availableTags={availableTags} />
+          <SendIntakeForm />
         </div>
 
         {availableTags.length > 0 && (

@@ -1,6 +1,8 @@
 "use server";
 
-import { upsertContact, createOpportunity } from "@/lib/ghl/client";
+import { upsertContact, createOpportunity, findOpportunitiesByContact } from "@/lib/ghl/client";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { findExistingCompanyForContact, normalizeBusinessName } from "@/lib/company-dedupe";
 import { OPPORTUNITY_FIELDS } from "@/lib/ghl/constants";
 import { provisionPortalForOpportunity } from "@/lib/onboarding";
 
@@ -24,6 +26,22 @@ export async function submitOnboardingForm(formData: FormData): Promise<OnboardR
 
   try {
     const { contact } = await upsertContact({ firstName, lastName, email, phone });
+
+    // A re-submit (same contact + same business name) must not create a second
+    // opportunity/company. A different business name still creates a new one.
+    const existing = await findExistingCompanyForContact(supabaseAdmin(), contact.id, businessName);
+    if (existing) {
+      return { ok: true, opportunityId: existing.company.ghl_opportunity_id };
+    }
+
+    // An earlier attempt may have created the GHL opportunity and then failed
+    // before the portal company existed - finish provisioning that one.
+    const target = normalizeBusinessName(businessName);
+    const earlier = (await findOpportunitiesByContact(contact.id)).find((o) => normalizeBusinessName(o.name) === target);
+    if (earlier) {
+      await provisionPortalForOpportunity(earlier.id);
+      return { ok: true, opportunityId: earlier.id };
+    }
 
     const opportunity = await createOpportunity({
       contactId: contact.id,

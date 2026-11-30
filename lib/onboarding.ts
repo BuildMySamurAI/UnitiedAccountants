@@ -5,13 +5,21 @@ import { customFieldValue, customFieldMultiValue } from "@/lib/ghl/fields";
 import { writeAssigneeFieldsIfChanged } from "@/lib/ghl/assignee-sync";
 import { servicesToEnabledFieldWrites, servicesToEnabledMirrorColumns } from "@/lib/service-intake-mapping";
 import { getDefaultOwner } from "@/lib/default-owner";
+import { findExistingCompanyForContact, type ExistingCompanyRow } from "@/lib/company-dedupe";
+
+export type ProvisionResult = {
+  profileId: string;
+  company: ExistingCompanyRow;
+  // true = nothing was created or written; an existing company was returned.
+  alreadyProvisioned: boolean;
+};
 
 // Called whenever an opportunity lands in the "Client Onboarding" stage of
 // "New Corporation Onboarding" - either right after the intake form creates
 // it, or later via the GHL webhook for opportunities created/moved directly
 // in GHL. Both paths must produce the same result, so this is the one place
 // the logic lives.
-export async function provisionPortalForOpportunity(opportunityId: string) {
+export async function provisionPortalForOpportunity(opportunityId: string): Promise<ProvisionResult> {
   const opportunity = await getOpportunity(opportunityId);
   const contact = await getContact(opportunity.contactId);
 
@@ -19,6 +27,34 @@ export async function provisionPortalForOpportunity(opportunityId: string) {
     customFieldValue(opportunity.customFields, OPPORTUNITY_FIELDS.businessName) ?? opportunity.name;
   const mailingAddress = customFieldValue(opportunity.customFields, OPPORTUNITY_FIELDS.mailingAddress);
   const physicalAddress = customFieldValue(opportunity.customFields, OPPORTUNITY_FIELDS.physicalAddress);
+
+  const admin = supabaseAdmin();
+
+  // Retry guards - both run before ANY write (service toggles, invite, company
+  // insert, default owner), so a repeat call changes nothing.
+  // (a) This exact opportunity is already provisioned, e.g. a webhook
+  //     re-delivery (which used to fail on the unique ghl_opportunity_id).
+  const { data: alreadyProvisioned, error: alreadyError } = await admin
+    .from("companies")
+    .select("*")
+    .eq("ghl_opportunity_id", opportunity.id)
+    .maybeSingle();
+  if (alreadyError) throw alreadyError;
+  if (alreadyProvisioned) {
+    return { profileId: alreadyProvisioned.profile_id, company: alreadyProvisioned, alreadyProvisioned: true };
+  }
+
+  // (b) Same contact already has a company with the same business name under a
+  //     different opportunity - a retried intake. Reuse it rather than creating a
+  //     second company. The extra GHL opportunity is logged, never deleted.
+  const duplicate = await findExistingCompanyForContact(admin, contact.id, businessName);
+  if (duplicate) {
+    console.warn(
+      `provisionPortalForOpportunity: opportunity ${opportunity.id} duplicates company ${duplicate.company.id} ` +
+        `(opportunity ${duplicate.company.ghl_opportunity_id}) for the same contact and business name - not creating another.`
+    );
+    return { ...duplicate, alreadyProvisioned: true };
+  }
 
   // Seeds the per-service enabled toggles from whatever the client (or
   // whoever filled the intake) checked on the "Services" field - only ever
@@ -34,7 +70,6 @@ export async function provisionPortalForOpportunity(opportunityId: string) {
 
   const portalAccountCreated = customFieldValue(contact.customFields, CONTACT_FIELDS.portalAccountCreated);
 
-  const admin = supabaseAdmin();
   let profileId: string;
 
   if (portalAccountCreated !== "Yes") {
@@ -103,5 +138,5 @@ export async function provisionPortalForOpportunity(opportunityId: string) {
     );
   }
 
-  return { profileId, company };
+  return { profileId, company, alreadyProvisioned: false };
 }

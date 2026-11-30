@@ -74,6 +74,14 @@ export async function upsertContact(input: {
   });
 }
 
+// Looks up an existing contact by email (case-insensitive, confirmed live).
+// Read-only; returns null when there's no match.
+export async function findContactByEmail(email: string): Promise<{ id: string; email?: string; firstName?: string; lastName?: string } | null> {
+  const q = new URLSearchParams({ locationId: GHL_LOCATION_ID, email });
+  const data = await ghlFetch(`/contacts/search/duplicate?${q.toString()}`);
+  return data.contact ?? null;
+}
+
 export async function getContact(contactId: string) {
   const data = await ghlFetch(`/contacts/${contactId}`);
   return data.contact;
@@ -188,6 +196,24 @@ export async function getAllOpportunitiesInPipeline(pipelineId: string): Promise
   }
 
   return results;
+}
+
+// Every opportunity in the New Corporation Onboarding pipeline that belongs
+// to one contact. Unlike pipeline_stage_id, the contact_id filter on the
+// search endpoint does work (confirmed live); rows are still re-checked
+// against contactId defensively. A contact never has anywhere near 100
+// opportunities, so one page is enough.
+export async function findOpportunitiesByContact(contactId: string): Promise<GhlOpportunitySummary[]> {
+  const params = new URLSearchParams({
+    location_id: GHL_LOCATION_ID,
+    pipeline_id: PIPELINE_NEW_CORP_ONBOARDING,
+    contact_id: contactId,
+    limit: "100",
+  });
+  const data = await ghlFetch(`/opportunities/search?${params.toString()}`);
+  return ((data.opportunities ?? []) as (GhlOpportunitySummary & { contactId?: string })[]).filter(
+    (o) => o.contactId === contactId
+  );
 }
 
 export async function updateOpportunityCustomFields(

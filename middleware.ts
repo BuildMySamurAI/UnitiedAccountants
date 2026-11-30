@@ -1,9 +1,16 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { INTAKE_PATHS } from "@/lib/intake";
 
 const PUBLIC_PATHS = ["/login", "/internal/login", "/auth", "/onboard", "/api/webhooks", "/api/cron"];
 
 export async function middleware(request: NextRequest) {
+  // Public intake pages: these exact paths only (no prefix match), and no
+  // session is needed, so skip the Supabase auth round trip entirely.
+  if ((INTAKE_PATHS as readonly string[]).includes(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(

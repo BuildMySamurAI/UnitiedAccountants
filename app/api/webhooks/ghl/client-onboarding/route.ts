@@ -12,7 +12,10 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const opportunityId = body?.opportunity?.id ?? body?.id;
+  // GHL's Custom Data key is opportunity_id, sent at the top level or nested
+  // under customData. It wins over body.id, which isn't necessarily an
+  // opportunity id.
+  const opportunityId = body?.opportunity_id || body?.customData?.opportunity_id || body?.opportunity?.id || body?.id;
   if (!opportunityId) {
     return NextResponse.json({ error: "missing opportunity id" }, { status: 400 });
   }

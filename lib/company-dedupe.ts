@@ -14,6 +14,20 @@ export function normalizeBusinessName(name: string | null | undefined): string {
   return (name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+// The company this portal profile already has under the same business name.
+export async function findCompanyForProfile(
+  admin: SupabaseClient,
+  profileId: string,
+  businessName: string
+): Promise<ExistingCompanyRow | null> {
+  const target = normalizeBusinessName(businessName);
+  if (!target) return null;
+
+  const { data, error } = await admin.from("companies").select("*").eq("profile_id", profileId);
+  if (error) throw error;
+  return ((data ?? []) as ExistingCompanyRow[]).find((c) => normalizeBusinessName(c.business_name) === target) ?? null;
+}
+
 // The portal company this GHL contact already has under the same business
 // name, if any. Used so a retried intake (/onboard re-submit, webhook
 // re-delivery) reuses the existing company instead of creating a second one.

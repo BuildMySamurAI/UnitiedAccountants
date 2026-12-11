@@ -10,8 +10,7 @@ export type ActionResult = { ok: true } | { ok: false; error: string };
 // owner info fields) has no GHL equivalent and is portal-only, same as how
 // profiles already stores first_name/last_name/phone directly. Email is
 // deliberately not editable here - it's the Supabase Auth login identifier,
-// and changing it needs the dedicated auth email-change flow, not a plain
-// field edit.
+// so it goes through changeClientEmail (lib/client-email-actions.ts).
 const CONTACT_MIRROR_COLUMNS = {
   firstName: "first_name",
   lastName: "last_name",

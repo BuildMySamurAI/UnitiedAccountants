@@ -35,7 +35,7 @@ function isEmailTakenError(error: { code?: string; message?: string }): boolean 
 
 // supabase-js has no getUserByEmail and listUsers has no email filter, so walk
 // the pages.
-async function findAuthUserIdByEmail(admin: AdminClient, email: string): Promise<string | null> {
+export async function findAuthUserIdByEmail(admin: AdminClient, email: string): Promise<string | null> {
   const target = email.trim().toLowerCase();
   for (let page = 1; ; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getOpportunity } from "@/lib/ghl/client";
-import { customFieldValue, customFieldFileUrls } from "@/lib/ghl/fields";
+import { customFieldValue, customFieldFileUrl, customFieldFileUrls } from "@/lib/ghl/fields";
 import { OPPORTUNITY_FIELDS } from "@/lib/ghl/constants";
 import { CLIENT_BOOKKEEPING_FILE_FIELDS, SHARED_BOOKKEEPING_FILE_FIELDS } from "@/lib/ghl/bookkeeping-file-fields";
 import { ConsoleTopBar, EmptyState } from "@/components/console/ui";
@@ -52,7 +52,7 @@ export default async function CompanyPage({
   const businessName = field("businessName") ?? opportunity.name;
   const mailingAddress = field("mailingAddress") ?? "";
   const physicalAddress = field("physicalAddress") ?? "";
-  const einConfirmationLetterUrl = field("einConfirmationLetter");
+  const einConfirmationLetterUrl = customFieldFileUrl(cf, OPPORTUNITY_FIELDS.einConfirmationLetter);
   const personalFiler = isPersonalFiler(field("companyType"));
 
   const { data: files } = await supabase

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
+import { assignableTeamMembers } from "@/lib/team-members";
 import { getOpportunity } from "@/lib/ghl/client";
 import { customFieldValue, customFieldFileUrl, customFieldFileUrls } from "@/lib/ghl/fields";
 import { OPPORTUNITY_FIELDS, PIPELINE_STAGES } from "@/lib/ghl/constants";
@@ -58,7 +59,7 @@ export default async function CompanyDetailPage({
       )
       .eq("id", companyId)
       .single(),
-    supabase.from("team_members").select("id, full_name").order("full_name", { ascending: true }),
+    assignableTeamMembers(supabase),
   ]);
 
   if (!company) notFound();

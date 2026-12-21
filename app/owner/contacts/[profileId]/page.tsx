@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
+import { assignableTeamMembers } from "@/lib/team-members";
 import { searchConversations, getConversationMessages, getContact, type GhlMessage } from "@/lib/ghl/client";
 import { ConsoleTopBar, Avatar, MultiEntityBadge, Pill, EmptyState } from "@/components/console/ui";
 import { ContactTabs } from "@/components/console/contact-tabs";
@@ -47,7 +48,7 @@ export default async function ContactDetailPage({ params }: { params: Promise<{ 
       .select("id, business_name, pipeline_stage, assigned_team_member_id")
       .eq("profile_id", profileId)
       .order("created_at", { ascending: true }),
-    supabase.from("team_members").select("id, full_name").order("full_name", { ascending: true }),
+    assignableTeamMembers(supabase),
   ]);
 
   let messages: GhlMessage[] = [];

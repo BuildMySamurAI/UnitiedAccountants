@@ -104,8 +104,7 @@ export async function provisionPortalForOpportunity(opportunityId: string): Prom
 
   const admin = supabaseAdmin();
 
-  // Retry guards - both run before ANY write (service toggles, invite, company
-  // insert, default owner), so a repeat call changes nothing.
+  // Retry guards - both run before any company/service/owner write, so a repeat call changes nothing.
   // (a) This exact opportunity is already provisioned, e.g. a webhook
   //     re-delivery (which used to fail on the unique ghl_opportunity_id).
   const { data: alreadyProvisioned, error: alreadyError } = await admin
@@ -160,11 +159,9 @@ export async function provisionPortalForOpportunity(opportunityId: string): Prom
   // applied here, once, at provisioning time. From this point on the
   // individual toggles on the company page are the live source of truth;
   // staff can freely override/add/remove without this running again.
+  // The GHL write itself happens after the company insert (see below).
   const selectedServices = customFieldMultiValue(opportunity.customFields, OPPORTUNITY_FIELDS.services);
   const enabledFieldWrites = servicesToEnabledFieldWrites(selectedServices);
-  if (enabledFieldWrites.length > 0) {
-    await updateOpportunityCustomFields(opportunity.id, enabledFieldWrites);
-  }
   const enabledMirrorColumns = servicesToEnabledMirrorColumns(selectedServices);
 
   const { data: company, error: companyError } = await admin
@@ -183,15 +180,40 @@ export async function provisionPortalForOpportunity(opportunityId: string): Prom
   if (companyError) {
     // 23505 = unique violation: a concurrent call for this same opportunity
     // inserted it first.
-    if (companyError.code !== "23505") throw companyError;
+    if (companyError.code !== "23505") {
+      console.error(`provisionPortalForOpportunity: company insert failed for opportunity ${opportunity.id}`, companyError);
+      throw companyError;
+    }
     const { data: winner, error: winnerError } = await admin
       .from("companies")
       .select("*")
       .eq("ghl_opportunity_id", opportunity.id)
       .maybeSingle();
-    if (winnerError) throw winnerError;
-    if (!winner) throw companyError;
+    if (winnerError) {
+      console.error(
+        `provisionPortalForOpportunity: re-read after duplicate insert failed for opportunity ${opportunity.id}`,
+        { insertError: companyError, winnerError }
+      );
+      throw winnerError;
+    }
+    if (!winner) {
+      console.error(
+        `provisionPortalForOpportunity: company insert hit a unique violation for opportunity ${opportunity.id} but no existing row was found`,
+        companyError
+      );
+      throw companyError;
+    }
     return { profileId: winner.profile_id, company: winner, alreadyProvisioned: true };
+  }
+
+  // GHL writes happen only now, after the insert has succeeded, so a failed
+  // insert leaves GHL untouched. Toggles already at "Yes" are skipped so a
+  // retry after success is a no-op (a redundant PUT can fire GHL workflows).
+  const togglesToWrite = enabledFieldWrites.filter(
+    (w) => (customFieldValue(opportunity.customFields, w.id) ?? "").trim() !== w.field_value
+  );
+  if (togglesToWrite.length > 0) {
+    await updateOpportunityCustomFields(opportunity.id, togglesToWrite);
   }
 
   // Every new company starts with no company-level assignee - write the

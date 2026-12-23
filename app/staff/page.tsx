@@ -18,7 +18,7 @@ export default async function StaffClientsPage({
   const { data: profiles, error } = await supabase
     .from("profiles")
     .select(
-      "id, first_name, last_name, email, companies(id, assigned_team_member_id, bookkeeping_assigned_team_member_id, sales_tax_assigned_team_member_id, payroll_rt_assigned_team_member_id, income_tax_assigned_team_member_id)"
+      "id, first_name, last_name, email, companies(id, business_name, assigned_team_member_id, bookkeeping_assigned_team_member_id, sales_tax_assigned_team_member_id, payroll_rt_assigned_team_member_id, income_tax_assigned_team_member_id)"
     )
     .order("created_at", { ascending: false });
 
@@ -96,8 +96,12 @@ export default async function StaffClientsPage({
                         </div>
                       </Link>
                     </td>
-                    <td className="mono">
-                      {count} compan{count === 1 ? "y" : "ies"}
+                    <td>
+                      {count > 1 ? (
+                        <div className="meta">{p.companies.map((c) => c.business_name ?? "Untitled company").join(" · ")}</div>
+                      ) : (
+                        <span className="mono">{count === 1 ? p.companies[0].business_name ?? "Untitled company" : "No company yet"}</span>
+                      )}
                     </td>
                   </tr>
                 );
